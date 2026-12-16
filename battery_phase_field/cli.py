@@ -21,6 +21,17 @@ from battery_phase_field.suppression import StackPressureAnalyzer
 console = Console()
 
 
+def _positive_int(value: str) -> int:
+    """argparse type for a whole number of at least 1."""
+    try:
+        number = int(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a whole number, got {value!r}") from None
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
+
+
 def cmd_simulate(args: argparse.Namespace) -> int:
     """Execute dendrite phase-field simulation."""
     el_name = getattr(args, "electrolyte", "Garnet_LLZO")
@@ -123,7 +134,7 @@ def main() -> None:
     )
     sim_p.add_argument("--stack-pressure", type=float, default=0.0, help="Stack pressure in MPa")
     sim_p.add_argument("--voltage", type=float, default=50.0, help="Applied voltage in mV")
-    sim_p.add_argument("--steps", type=int, default=60, help="Number of simulation steps")
+    sim_p.add_argument("--steps", type=_positive_int, default=60, help="Number of simulation steps")
 
     sup_p = sub.add_parser("suppress", help="Evaluate stack pressure suppression sweep")
     sup_p.add_argument(
@@ -131,7 +142,7 @@ def main() -> None:
         default="Garnet_LLZO",
         choices=["Garnet_LLZO", "Sulfide_LPS", "Polymer_PEO"],
     )
-    sup_p.add_argument("--steps", type=int, default=50, help="Simulation steps per level")
+    sup_p.add_argument("--steps", type=_positive_int, default=50, help="Simulation steps per level")
 
     aud_p = sub.add_parser("audit", help="Run static security and integrity audit")
     aud_p.add_argument("--path", default=".", help="Target directory to audit")
