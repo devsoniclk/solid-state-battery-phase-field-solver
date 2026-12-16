@@ -1,4 +1,9 @@
-"""JSON-RPC 2.0 stdio FastMCP Server for Solid-State Battery Phase-Field Solver.
+"""MCP (Model Context Protocol) stdio server for the solid-state battery solver.
+
+Speaks the MCP handshake (initialize, notifications/initialized, ping) plus
+tools/list and tools/call over newline-delimited JSON-RPC 2.0. For backward
+compatibility, a tool can also be called directly by using its name as the
+method.
 
 Author: Lakshitha Dananjaya (devsoniclk)
 Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
@@ -6,8 +11,10 @@ Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
 
 from __future__ import annotations
 
+import inspect
 import json
 import sys
+import typing
 from typing import Any
 
 from battery_phase_field.audit import audit_repository
@@ -31,8 +38,55 @@ def _check_steps(steps: int) -> None:
         raise ValueError(f"steps must be at least 1, got {steps}")
 
 
+PROTOCOL_VERSION = "2025-06-18"
+SUPPORTED_PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
+SERVER_INFO = {"name": "solid-state-battery-phase-field-solver", "version": "0.1.0"}
+TOOL_NAMES = (
+    "simulate_dendrite_growth",
+    "evaluate_stack_pressure_suppression",
+    "get_electrolyte_properties",
+    "audit_solver_integrity",
+)
+
+_JSON_TYPES = {int: "integer", float: "number", str: "string", bool: "boolean"}
+
+
+def _input_schema(func: Any) -> dict[str, Any]:
+    """JSON Schema for a tool's keyword arguments, built from its signature."""
+    hints = typing.get_type_hints(func)
+    properties: dict[str, Any] = {}
+    required: list[str] = []
+    for name, param in inspect.signature(func).parameters.items():
+        prop: dict[str, Any] = {}
+        if hints.get(name) in _JSON_TYPES:
+            prop["type"] = _JSON_TYPES[hints[name]]
+        if param.default is inspect.Parameter.empty:
+            required.append(name)
+        else:
+            prop["default"] = param.default
+        properties[name] = prop
+    schema: dict[str, Any] = {
+        "type": "object",
+        "properties": properties,
+        "additionalProperties": False,
+    }
+    if required:
+        schema["required"] = required
+    return schema
+
+
+class _RpcError(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _error(req_id: Any, code: int, message: str) -> dict[str, Any]:
+    return {"jsonrpc": "2.0", "error": {"code": code, "message": message}, "id": req_id}
+
+
 class BatteryPhaseFieldMCPServer:
-    """FastMCP Server exposing solid-state battery dendrite phase-field simulation tools."""
+    """MCP server exposing solid-state battery dendrite phase-field simulation tools."""
 
     def simulate_dendrite_growth(
         self,
@@ -116,39 +170,101 @@ class BatteryPhaseFieldMCPServer:
         }
 
     def dispatch(self, method: str, params: dict[str, Any]) -> dict[str, Any]:
-        """Route JSON-RPC request to internal tool method."""
-        if method == "simulate_dendrite_growth":
-            return self.simulate_dendrite_growth(**params)
-        if method == "evaluate_stack_pressure_suppression":
-            return self.evaluate_stack_pressure_suppression(**params)
-        if method == "get_electrolyte_properties":
-            return self.get_electrolyte_properties(**params)
-        if method == "audit_solver_integrity":
-            return self.audit_solver_integrity(**params)
-        raise ValueError(f"Unknown method: {method}")
+        """Call the tool named ``method`` with ``params`` as keyword arguments."""
+        if method not in TOOL_NAMES:
+            raise ValueError(f"Unknown method: {method}")
+        return getattr(self, method)(**params)
+
+    def list_tools(self) -> list[dict[str, Any]]:
+        """MCP tool descriptors, with an input schema built from each signature."""
+        tools = []
+        for name in TOOL_NAMES:
+            func = getattr(self, name)
+            tools.append(
+                {
+                    "name": name,
+                    "description": (func.__doc__ or "").strip(),
+                    "inputSchema": _input_schema(func),
+                }
+            )
+        return tools
+
+    def _call_tool(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Run a tools/call request; tool failures come back as isError results."""
+        try:
+            output = self.dispatch(params["name"], params.get("arguments") or {})
+        except Exception as err:  # noqa: BLE001 - reported to the client, not raised
+            return {"content": [{"type": "text", "text": f"Error: {err}"}], "isError": True}
+        return {
+            "content": [{"type": "text", "text": json.dumps(output)}],
+            "structuredContent": output,
+            "isError": False,
+        }
+
+    def handle_request(self, req: Any) -> dict[str, Any] | None:
+        """Answer one JSON-RPC message. Returns None for notifications."""
+        if not isinstance(req, dict):
+            return _error(None, -32600, "Invalid Request")
+        req_id = req.get("id")
+        is_notification = "id" not in req
+        method = req.get("method")
+        params = req.get("params")
+        if params is None:
+            params = {}
+        if not isinstance(method, str) or not isinstance(params, dict):
+            return None if is_notification else _error(req_id, -32600, "Invalid Request")
+
+        try:
+            if method == "initialize":
+                requested = params.get("protocolVersion")
+                version = (
+                    requested if requested in SUPPORTED_PROTOCOL_VERSIONS else PROTOCOL_VERSION
+                )
+                result: Any = {
+                    "protocolVersion": version,
+                    "capabilities": {"tools": {"listChanged": False}},
+                    "serverInfo": SERVER_INFO,
+                }
+            elif method.startswith("notifications/"):
+                return None
+            elif method == "ping":
+                result = {}
+            elif method == "tools/list":
+                result = {"tools": self.list_tools()}
+            elif method == "tools/call":
+                name = params.get("name")
+                if name not in TOOL_NAMES:
+                    raise _RpcError(-32602, f"Unknown tool: {name}")
+                if not isinstance(params.get("arguments") or {}, dict):
+                    raise _RpcError(-32602, "arguments must be an object")
+                result = self._call_tool(params)
+            elif method in TOOL_NAMES:
+                result = self.dispatch(method, params)
+            else:
+                raise _RpcError(-32601, f"Method {method} not found")
+        except _RpcError as err:
+            return None if is_notification else _error(req_id, err.code, str(err))
+        except Exception as err:  # noqa: BLE001 - one bad request must not stop the server
+            return None if is_notification else _error(req_id, -32603, str(err))
+
+        if is_notification:
+            return None
+        return {"jsonrpc": "2.0", "result": result, "id": req_id}
 
     def run_stdio(self) -> None:
-        """Run JSON-RPC 2.0 loop reading from stdin and writing to stdout."""
+        """Run the MCP stdio server: one JSON-RPC message per line."""
         for line in sys.stdin:
-            line = line.strip()
-            if not line:
+            if not line.strip():
                 continue
             try:
                 req = json.loads(line)
-                method = req.get("method", "")
-                params = req.get("params", {})
-                req_id = req.get("id")
-
-                result = self.dispatch(method, params)
-                resp = {"jsonrpc": "2.0", "result": result, "id": req_id}
-            except Exception as e:  # noqa: BLE001 - one bad request must not stop the server
-                resp = {
-                    "jsonrpc": "2.0",
-                    "error": {"code": -32603, "message": str(e)},
-                    "id": req.get("id") if "req" in locals() and isinstance(req, dict) else None,
-                }
-            sys.stdout.write(json.dumps(resp) + "\n")
-            sys.stdout.flush()
+            except json.JSONDecodeError:
+                resp: dict[str, Any] | None = _error(None, -32700, "Parse error")
+            else:
+                resp = self.handle_request(req)
+            if resp is not None:
+                sys.stdout.write(json.dumps(resp) + "\n")
+                sys.stdout.flush()
 
 
 def main() -> None:
