@@ -1,4 +1,8 @@
 import argparse
+import io
+import json
+
+import pytest
 
 from battery_phase_field.cli import cmd_audit, cmd_simulate, cmd_suppress
 from battery_phase_field.server import BatteryPhaseFieldMCPServer
@@ -81,3 +85,42 @@ def test_mcp_server_dispatch(tmp_path, monkeypatch):
 
     # Verify audit failure path on empty directory without LICENSE
     assert cmd_audit(argparse.Namespace(path=str(tmp_path))) == 1
+
+
+def test_mcp_server_rejects_unknown_electrolyte():
+    srv = BatteryPhaseFieldMCPServer()
+    for call in (
+        lambda: srv.get_electrolyte_properties("LLZO"),
+        lambda: srv.simulate_dendrite_growth("LLZO", steps=1),
+        lambda: srv.evaluate_stack_pressure_suppression("LLZO", steps=1),
+    ):
+        with pytest.raises(ValueError, match="Unknown electrolyte_type"):
+            call()
+
+
+def test_mcp_server_rejects_zero_steps():
+    srv = BatteryPhaseFieldMCPServer()
+    with pytest.raises(ValueError, match="steps must be at least 1"):
+        srv.simulate_dendrite_growth("Garnet_LLZO", steps=0)
+    with pytest.raises(ValueError, match="steps must be at least 1"):
+        srv.evaluate_stack_pressure_suppression("Garnet_LLZO", steps=0)
+
+
+def test_mcp_server_keeps_running_after_a_bad_request(monkeypatch):
+    srv = BatteryPhaseFieldMCPServer()
+
+    def boom(**_params):
+        raise ZeroDivisionError("division by zero")
+
+    monkeypatch.setattr(srv, "get_electrolyte_properties", boom)
+    lines = [
+        json.dumps({"jsonrpc": "2.0", "method": "get_electrolyte_properties", "id": 1}),
+        json.dumps({"jsonrpc": "2.0", "method": "nope", "id": 2}),
+    ]
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdin", io.StringIO("\n".join(lines) + "\n"))
+    monkeypatch.setattr("sys.stdout", out)
+    srv.run_stdio()
+    responses = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert [r["id"] for r in responses] == [1, 2]
+    assert all("error" in r for r in responses)
