@@ -185,7 +185,14 @@ def test_mcp_handshake_and_tools_list(monkeypatch):
 def test_mcp_initialize_falls_back_to_latest_version(monkeypatch):
     (resp,) = _run_lines(
         monkeypatch,
-        [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999"}}],
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "1999"},
+            }
+        ],
     )
     assert resp["result"]["protocolVersion"] == "2025-06-18"
 
