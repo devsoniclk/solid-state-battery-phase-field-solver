@@ -1,0 +1,64 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "solid-state-battery-phase-field-solver"
+version = "0.1.0"
+description = "Coupled electro-chemo-mechanical phase-field solver for lithium metal dendrite growth and stack-pressure suppression in solid-state electrolytes"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [
+    { name = "Lakshitha Dananjaya", email = "dananjayarox01@gmail.com" }
+]
+keywords = [
+    "solid-state-battery",
+    "dendrite",
+    "phase-field",
+    "allen-cahn",
+    "butler-volmer",
+    "chemo-mechanics",
+    "llzo",
+    "sulfide-electrolyte",
+    "stack-pressure",
+    "mcp"
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering :: Physics",
+    "Topic :: Scientific/Engineering :: Chemistry",
+]
+dependencies = [
+    "numpy>=1.24.0",
+    "rich>=13.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-cov>=5.0.0",
+    "ruff>=0.3.0",
+]
+
+[project.scripts]
+battery-sim = "battery_phase_field.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["battery_phase_field"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py39"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --cov=battery_phase_field"

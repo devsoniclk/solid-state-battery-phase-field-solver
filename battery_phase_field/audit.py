@@ -1,0 +1,116 @@
+"""Autonomous Security, Provenance, and Code Integrity Audit Scanner (Section 10 Gate).
+
+Author: Lakshitha Dananjaya (devsoniclk)
+Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
+"""
+
+from __future__ import annotations
+
+import ast
+import os
+import re
+from dataclasses import dataclass, field
+
+
+@dataclass
+class AuditReport:
+    passed: bool
+    scanned_files: int
+    syntax_errors: list[str] = field(default_factory=list)
+    secret_findings: list[str] = field(default_factory=list)
+    issues: list[str] = field(default_factory=list)
+    license_found: bool = False
+    author_verified: bool = False
+
+    @property
+    def license_ok(self) -> bool:
+        return self.license_found
+
+    @property
+    def details(self) -> list[str]:
+        return self.issues
+
+
+SECRET_PATTERNS = [
+    (re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"), "Private key block detected"),
+    (
+        re.compile(
+            r"(?:api[_-]?key|secret|token)\s*=\s*['\"][A-Za-z0-9+/=]{20,}['\"]", re.IGNORECASE
+        ),
+        "Potential hardcoded token/secret",
+    ),
+]
+
+
+def audit_repository(target_path: str = ".") -> AuditReport:
+    """Performs static syntax verification, license inspection, and secret detection."""
+    root_dir = os.path.abspath(target_path)
+    syntax_errors: list[str] = []
+    secret_findings: list[str] = []
+    issues: list[str] = []
+    scanned_count = 0
+
+    license_path = os.path.join(root_dir, "LICENSE")
+    license_found = os.path.isfile(license_path)
+    author_verified = False
+
+    if license_found:
+        with open(license_path, "r", encoding="utf-8", errors="ignore") as f:
+            lic_text = f.read()
+            if "Lakshitha Dananjaya" in lic_text:
+                author_verified = True
+            else:
+                issues.append("LICENSE missing author attribution to Lakshitha Dananjaya")
+    else:
+        issues.append("LICENSE file not found in root")
+
+    for root, dirs, files in os.walk(root_dir):
+        if any(
+            p in root
+            for p in [".git", ".pytest_cache", ".ruff_cache", "__pycache__", ".venv", "venv"]
+        ):
+            continue
+
+        for fname in files:
+            if not fname.endswith(".py"):
+                continue
+
+            fpath = os.path.join(root, fname)
+            rel_path = os.path.relpath(fpath, root_dir)
+            scanned_count += 1
+
+            try:
+                with open(fpath, encoding="utf-8", errors="ignore") as f:
+                    content = f.read()
+            except OSError as e:
+                issues.append(f"Cannot read file {rel_path}: {e}")
+                continue
+
+            try:
+                ast.parse(content, filename=rel_path)
+            except SyntaxError as e:
+                syntax_errors.append(f"{rel_path}:{e.lineno} - {e.msg}")
+
+            for pattern, desc in SECRET_PATTERNS:
+                if pattern.search(content):
+                    secret_findings.append(f"{rel_path}: {desc}")
+
+    issues.extend(syntax_errors)
+    issues.extend(secret_findings)
+
+    passed = (
+        (len(syntax_errors) == 0)
+        and (len(secret_findings) == 0)
+        and license_found
+        and author_verified
+    )
+
+    return AuditReport(
+        passed=passed,
+        scanned_files=scanned_count,
+        syntax_errors=syntax_errors,
+        secret_findings=secret_findings,
+        issues=issues,
+        license_found=license_found,
+        author_verified=author_verified,
+    )

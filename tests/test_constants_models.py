@@ -1,0 +1,51 @@
+"""Tests for constants and data models."""
+
+from battery_phase_field.constants import (
+    CRITICAL_STACK_PRESSURE_MPA,
+    FARADAY_CONSTANT,
+    GAS_CONSTANT,
+    YOUNGS_MODULUS_LLZO_GPA,
+    YOUNGS_MODULUS_SULFIDE_GPA,
+)
+from battery_phase_field.models import (
+    ElectrolyteProperties,
+    ElectrolyteType,
+    MeshGrid,
+    SimulationConfig,
+)
+
+
+def test_fundamental_constants():
+    assert abs(FARADAY_CONSTANT - 96485.33) < 1.0
+    assert abs(GAS_CONSTANT - 8.314) < 0.01
+    assert YOUNGS_MODULUS_LLZO_GPA > YOUNGS_MODULUS_SULFIDE_GPA
+    assert CRITICAL_STACK_PRESSURE_MPA == 5.0
+
+
+def test_electrolyte_properties():
+    llzo = ElectrolyteProperties.from_type(ElectrolyteType.GARNET_LLZO)
+    assert llzo.youngs_modulus_gpa == 150.0
+    assert llzo.poisson_ratio == 0.25
+
+    lps = ElectrolyteProperties.from_type(ElectrolyteType.SULFIDE_LPS)
+    assert lps.youngs_modulus_gpa == 25.0
+    assert lps.poisson_ratio == 0.30
+
+    peo = ElectrolyteProperties.from_type(ElectrolyteType.POLYMER_PEO)
+    assert peo.youngs_modulus_gpa == 0.5
+
+
+def test_mesh_grid_initialization():
+    grid = MeshGrid(nx=16, ny=16, dx=0.1, dy=0.1, lx=1.5, ly=1.5)
+    assert grid.X.shape == (16, 16)
+    assert grid.Y.shape == (16, 16)
+    assert grid.x[0] == 0.0
+    assert grid.x[-1] == 1.5
+
+
+def test_simulation_config_defaults():
+    cfg = SimulationConfig()
+    assert cfg.nx == 64
+    assert cfg.ny == 64
+    assert cfg.applied_voltage_v == 0.050
+    assert cfg.electrolyte_type == ElectrolyteType.GARNET_LLZO
