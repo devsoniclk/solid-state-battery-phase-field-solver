@@ -72,6 +72,8 @@ class ElectrostaticsCore:
         phi[-1, :] = v_applied
 
         omega = 1.0
+        # The solution stays between the two boundary values, whichever sign v_applied has.
+        phi_lo, phi_hi = min(0.0, v_applied), max(0.0, v_applied)
 
         for _ in range(max_iter):
             phi_old = phi.copy()
@@ -88,7 +90,7 @@ class ElectrostaticsCore:
 
             phi_new = num / denom
             phi[1:-1, 1:-1] = np.clip(
-                (1.0 - omega) * phi[1:-1, 1:-1] + omega * phi_new, 0.0, v_applied
+                (1.0 - omega) * phi[1:-1, 1:-1] + omega * phi_new, phi_lo, phi_hi
             )
 
             phi[:, 0] = phi[:, 1]
