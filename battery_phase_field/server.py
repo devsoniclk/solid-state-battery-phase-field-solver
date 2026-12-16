@@ -141,7 +141,7 @@ class BatteryPhaseFieldMCPServer:
 
                 result = self.dispatch(method, params)
                 resp = {"jsonrpc": "2.0", "result": result, "id": req_id}
-            except Exception as e:  # one bad request must not stop the server
+            except Exception as e:  # noqa: BLE001 - one bad request must not stop the server
                 resp = {
                     "jsonrpc": "2.0",
                     "error": {"code": -32603, "message": str(e)},
