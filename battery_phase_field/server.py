@@ -17,6 +17,20 @@ from battery_phase_field.simulator import DendritePhaseFieldSimulator
 from battery_phase_field.suppression import StackPressureAnalyzer
 
 
+def _electrolyte(name: str) -> ElectrolyteType:
+    """Map an electrolyte name to its type, rejecting names it doesn't know."""
+    try:
+        return ElectrolyteType(name)
+    except ValueError:
+        valid = ", ".join(e.value for e in ElectrolyteType)
+        raise ValueError(f"Unknown electrolyte_type {name!r}; use one of: {valid}") from None
+
+
+def _check_steps(steps: int) -> None:
+    if steps < 1:
+        raise ValueError(f"steps must be at least 1, got {steps}")
+
+
 class BatteryPhaseFieldMCPServer:
     """FastMCP Server exposing solid-state battery dendrite phase-field simulation tools."""
 
@@ -28,10 +42,8 @@ class BatteryPhaseFieldMCPServer:
         steps: int = 60,
     ) -> dict[str, Any]:
         """Simulate lithium dendrite electrodeposition dynamics."""
-        try:
-            el_type = ElectrolyteType(electrolyte_type)
-        except ValueError:
-            el_type = ElectrolyteType.GARNET_LLZO
+        el_type = _electrolyte(electrolyte_type)
+        _check_steps(steps)
 
         config = SimulationConfig(
             electrolyte_type=el_type,
@@ -61,10 +73,8 @@ class BatteryPhaseFieldMCPServer:
         steps: int = 60,
     ) -> dict[str, Any]:
         """Evaluate mechanical dendrite suppression under external stack pressure."""
-        try:
-            el_type = ElectrolyteType(electrolyte_type)
-        except ValueError:
-            el_type = ElectrolyteType.GARNET_LLZO
+        el_type = _electrolyte(electrolyte_type)
+        _check_steps(steps)
 
         rep = StackPressureAnalyzer.evaluate_suppression(
             electrolyte_type=el_type,
@@ -83,10 +93,7 @@ class BatteryPhaseFieldMCPServer:
 
     def get_electrolyte_properties(self, electrolyte_type: str = "Garnet_LLZO") -> dict[str, Any]:
         """Retrieve physical and chemo-mechanical properties of target solid electrolyte."""
-        try:
-            el_type = ElectrolyteType(electrolyte_type)
-        except ValueError:
-            el_type = ElectrolyteType.GARNET_LLZO
+        el_type = _electrolyte(electrolyte_type)
 
         props = ElectrolyteProperties.from_type(el_type)
         return {
@@ -134,7 +141,7 @@ class BatteryPhaseFieldMCPServer:
 
                 result = self.dispatch(method, params)
                 resp = {"jsonrpc": "2.0", "result": result, "id": req_id}
-            except (json.JSONDecodeError, TypeError, ValueError, KeyError) as e:
+            except Exception as e:  # one bad request must not stop the server
                 resp = {
                     "jsonrpc": "2.0",
                     "error": {"code": -32603, "message": str(e)},
