@@ -124,3 +124,15 @@ def test_mcp_server_keeps_running_after_a_bad_request(monkeypatch):
     responses = [json.loads(line) for line in out.getvalue().splitlines()]
     assert [r["id"] for r in responses] == [1, 2]
     assert all("error" in r for r in responses)
+
+
+@pytest.mark.parametrize("subcommand", ["simulate", "suppress"])
+@pytest.mark.parametrize("steps", ["0", "-3", "abc"])
+def test_cli_rejects_bad_steps(monkeypatch, capsys, subcommand, steps):
+    from battery_phase_field.cli import main
+
+    monkeypatch.setattr("sys.argv", ["battery-sim", subcommand, "--steps", steps])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert "--steps" in capsys.readouterr().err

@@ -1,5 +1,7 @@
 """Tests for constants and data models."""
 
+import pytest
+
 from battery_phase_field.constants import (
     CRITICAL_STACK_PRESSURE_MPA,
     FARADAY_CONSTANT,
@@ -49,3 +51,30 @@ def test_simulation_config_defaults():
     assert cfg.ny == 64
     assert cfg.applied_voltage_v == 0.050
     assert cfg.electrolyte_type == ElectrolyteType.GARNET_LLZO
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"nx": 1},
+        {"nx": 2},
+        {"ny": 5},
+        {"lx_um": 0.0},
+        {"ly_um": -1.0},
+        {"lx_um": float("nan")},
+        {"temperature_k": 0.0},
+        {"cfl_safety_factor": 0.0},
+        {"total_steps": -1},
+        {"save_interval": 0},
+    ],
+)
+def test_simulation_config_rejects_bad_values(kwargs):
+    with pytest.raises(ValueError):
+        SimulationConfig(**kwargs)
+
+
+def test_smallest_allowed_grid_runs():
+    from battery_phase_field.simulator import DendritePhaseFieldSimulator
+
+    sim = DendritePhaseFieldSimulator(SimulationConfig(nx=3, ny=6, total_steps=2))
+    assert len(sim.run()) >= 1

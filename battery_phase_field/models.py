@@ -91,6 +91,26 @@ class SimulationConfig:
     total_steps: int = 150
     save_interval: int = 15
 
+    def __post_init__(self) -> None:
+        # The seed needs at least 2 base rows plus a 4-row protrusion, and the
+        # grid spacing divides by (n - 1).
+        if self.nx < 3:
+            raise ValueError(f"nx must be at least 3, got {self.nx}")
+        if self.ny < 6:
+            raise ValueError(f"ny must be at least 6, got {self.ny}")
+        if not self.lx_um > 0 or not self.ly_um > 0:
+            raise ValueError("lx_um and ly_um must be greater than 0")
+        if not self.temperature_k > 0:
+            raise ValueError(f"temperature_k must be greater than 0, got {self.temperature_k}")
+        if not self.cfl_safety_factor > 0:
+            raise ValueError(
+                f"cfl_safety_factor must be greater than 0, got {self.cfl_safety_factor}"
+            )
+        if self.total_steps < 0:
+            raise ValueError(f"total_steps must not be negative, got {self.total_steps}")
+        if self.save_interval < 1:
+            raise ValueError(f"save_interval must be at least 1, got {self.save_interval}")
+
 
 @dataclass
 class StressTensor:
