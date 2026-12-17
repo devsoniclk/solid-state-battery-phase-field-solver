@@ -136,3 +136,118 @@ def test_cli_rejects_bad_steps(monkeypatch, capsys, subcommand, steps):
         main()
     assert exc.value.code == 2
     assert "--steps" in capsys.readouterr().err
+
+
+def _run_lines(monkeypatch, messages):
+    srv = BatteryPhaseFieldMCPServer()
+    out = io.StringIO()
+    text = "".join((m if isinstance(m, str) else json.dumps(m)) + "\n" for m in messages)
+    monkeypatch.setattr("sys.stdin", io.StringIO(text))
+    monkeypatch.setattr("sys.stdout", out)
+    srv.run_stdio()
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+def test_mcp_handshake_and_tools_list(monkeypatch):
+    responses = _run_lines(
+        monkeypatch,
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-03-26", "capabilities": {}},
+            },
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"},
+        ],
+    )
+    # The notification gets no reply.
+    assert [r["id"] for r in responses] == [1, 2, 3]
+    init = responses[0]["result"]
+    assert init["protocolVersion"] == "2025-03-26"
+    assert "tools" in init["capabilities"]
+    assert responses[1]["result"] == {}
+    tools = {t["name"]: t for t in responses[2]["result"]["tools"]}
+    assert set(tools) == {
+        "simulate_dendrite_growth",
+        "evaluate_stack_pressure_suppression",
+        "get_electrolyte_properties",
+        "audit_solver_integrity",
+    }
+    schema = tools["simulate_dendrite_growth"]["inputSchema"]
+    assert schema["type"] == "object"
+    assert schema["properties"]["steps"] == {"type": "integer", "default": 60}
+    assert schema["properties"]["applied_voltage_mv"]["type"] == "number"
+
+
+def test_mcp_initialize_falls_back_to_latest_version(monkeypatch):
+    (resp,) = _run_lines(
+        monkeypatch,
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "1999"},
+            }
+        ],
+    )
+    assert resp["result"]["protocolVersion"] == "2025-06-18"
+
+
+def test_mcp_tools_call(monkeypatch):
+    ok, failed, unknown, bad_args = _run_lines(
+        monkeypatch,
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_electrolyte_properties",
+                    "arguments": {"electrolyte_type": "Sulfide_LPS"},
+                },
+            },
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {
+                    "name": "get_electrolyte_properties",
+                    "arguments": {"electrolyte_type": "LLZO"},
+                },
+            },
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "nope"}},
+            {
+                "jsonrpc": "2.0",
+                "id": 4,
+                "method": "tools/call",
+                "params": {"name": "get_electrolyte_properties", "arguments": [1]},
+            },
+        ],
+    )
+    assert ok["result"]["isError"] is False
+    assert ok["result"]["structuredContent"]["youngs_modulus_gpa"] == 25.0
+    assert json.loads(ok["result"]["content"][0]["text"]) == ok["result"]["structuredContent"]
+    # A tool failure is a result the model can read, not a protocol error.
+    assert failed["result"]["isError"] is True
+    assert "Unknown electrolyte_type" in failed["result"]["content"][0]["text"]
+    assert unknown["error"]["code"] == -32602
+    assert bad_args["error"]["code"] == -32602
+
+
+def test_mcp_protocol_errors(monkeypatch):
+    parse, invalid, missing = _run_lines(
+        monkeypatch,
+        [
+            "{not json",
+            [1, 2],
+            {"jsonrpc": "2.0", "id": 9, "method": "resources/list"},
+        ],
+    )
+    assert parse["error"]["code"] == -32700
+    assert invalid["error"]["code"] == -32600
+    assert missing["id"] == 9
+    assert missing["error"]["code"] == -32601

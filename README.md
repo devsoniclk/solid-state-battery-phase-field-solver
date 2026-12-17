@@ -131,11 +131,13 @@ Run a parametric stack-pressure suppression sweep:
 battery-sim suppress --electrolyte Garnet_LLZO --steps 40
 ```
 
-Launch the JSON-RPC 2.0 stdio MCP server:
+Launch the MCP stdio server:
 
 ```bash
 battery-sim serve
 ```
+
+It answers the MCP handshake (`initialize`, `ping`), `tools/list` (with an input schema per tool) and `tools/call`, one JSON-RPC 2.0 message per line. An MCP client config can start it with the command `battery-sim serve`. Calling a tool by its own name as the method still works.
 
 ### Python API Usage
 

@@ -147,7 +147,7 @@ def main() -> None:
     aud_p = sub.add_parser("audit", help="Run static security and integrity audit")
     aud_p.add_argument("--path", default=".", help="Target directory to audit")
 
-    sub.add_parser("serve", help="Launch FastMCP JSON-RPC stdio server")
+    sub.add_parser("serve", help="Launch the MCP stdio server")
 
     args = parser.parse_args()
 
