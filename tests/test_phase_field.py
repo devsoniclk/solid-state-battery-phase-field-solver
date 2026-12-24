@@ -43,3 +43,31 @@ def test_laplacian_accuracy():
     f = grid.X**2 + grid.Y**2
     lap = pf.laplacian(f)
     assert np.allclose(lap[3:-3, 3:-3], 4.0, atol=1e-3)
+
+
+def test_laplacian_neumann_boundary_conserves_field():
+    # With zero flux on every side, the trapezoid-weighted sum of the Laplacian
+    # must vanish, so pure diffusion neither creates nor destroys the field.
+    grid = MeshGrid(nx=12, ny=9, dx=0.1, dy=0.2, lx=1.1, ly=1.6)
+    pf = PhaseFieldCore(grid)
+    rng = np.random.default_rng(0)
+    f = rng.random((9, 12))
+
+    wx = np.ones(12)
+    wx[[0, -1]] = 0.5
+    wy = np.ones(9)
+    wy[[0, -1]] = 0.5
+    total = np.sum(np.outer(wy, wx) * pf.laplacian(f))
+    assert abs(total) < 1e-9
+
+
+def test_laplacian_relaxes_a_ramp_at_the_walls():
+    # A linear ramp has a nonzero flux through the side walls, so a zero-flux
+    # Laplacian must not treat it as a steady state.
+    grid = MeshGrid(nx=11, ny=5, dx=0.1, dy=0.1, lx=1.0, ly=0.4)
+    pf = PhaseFieldCore(grid)
+    ramp = np.tile(np.arange(11, dtype=float), (5, 1))
+    lap = pf.laplacian(ramp)
+    assert np.allclose(lap[:, 1:-1], 0.0)
+    assert np.all(lap[:, 0] > 0.0)
+    assert np.all(lap[:, -1] < 0.0)

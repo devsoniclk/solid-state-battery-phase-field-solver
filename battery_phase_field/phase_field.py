@@ -54,21 +54,16 @@ class PhaseFieldCore:
         return 2.0 * self.w_barrier * eta * (1.0 - eta) * (1.0 - 2.0 * eta)
 
     def laplacian(self, field_arr: np.ndarray) -> np.ndarray:
-        """Computes 2D Laplacian using 5-point finite difference with Neumann boundary conditions."""
-        lap = np.zeros_like(field_arr)
-        dx2 = self.dx**2
-        dy2 = self.dy**2
+        """Computes 2D Laplacian using 5-point finite difference with Neumann boundary conditions.
 
-        lap[1:-1, 1:-1] = (
-            field_arr[1:-1, 2:] - 2.0 * field_arr[1:-1, 1:-1] + field_arr[1:-1, :-2]
-        ) / dx2 + (field_arr[2:, 1:-1] - 2.0 * field_arr[1:-1, 1:-1] + field_arr[:-2, 1:-1]) / dy2
-
-        lap[0, :] = lap[1, :]
-        lap[-1, :] = lap[-2, :]
-        lap[:, 0] = lap[:, 1]
-        lap[:, -1] = lap[:, -2]
-
-        return lap
+        Zero flux is imposed with mirror ghost nodes (f[-1] = f[1]), so the stencil also
+        holds on the boundary rows and columns and the operator conserves the field.
+        """
+        padded = np.pad(field_arr, 1, mode="reflect")
+        centre = padded[1:-1, 1:-1]
+        return (padded[1:-1, 2:] - 2.0 * centre + padded[1:-1, :-2]) / self.dx**2 + (
+            padded[2:, 1:-1] - 2.0 * centre + padded[:-2, 1:-1]
+        ) / self.dy**2
 
     def variational_chemical_derivative(self, eta: np.ndarray) -> np.ndarray:
         """Computes delta F_chem / delta eta = df_0/deta - kappa * laplacian(eta)."""
