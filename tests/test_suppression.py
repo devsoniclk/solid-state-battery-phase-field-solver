@@ -1,3 +1,5 @@
+import pytest
+
 from battery_phase_field.models import ElectrolyteType
 from battery_phase_field.suppression import StackPressureAnalyzer
 
@@ -57,3 +59,11 @@ def test_zero_stack_pressure_has_zero_efficiency():
     )
     assert rep.net_growth_um > 0.0
     assert rep.suppression_efficiency_pct == 0.0
+
+
+@pytest.mark.parametrize("steps", [0, -1])
+def test_suppression_rejects_fewer_than_one_step(steps):
+    with pytest.raises(ValueError, match="steps must be at least 1"):
+        StackPressureAnalyzer.evaluate_suppression(steps=steps)
+    with pytest.raises(ValueError, match="steps must be at least 1"):
+        StackPressureAnalyzer.sweep_stack_pressures(pressures_mpa=[0.0], steps=steps)
