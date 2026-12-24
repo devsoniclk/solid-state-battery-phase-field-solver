@@ -26,6 +26,9 @@ class StackPressureAnalyzer:
         steps: int = 100,
     ) -> SuppressionReport:
         """Executes a comparative simulation run to determine suppression efficiency."""
+        # Both runs are read from their last step, so there has to be one.
+        if steps < 1:
+            raise ValueError(f"steps must be at least 1, got {steps}")
         config_unconfined = SimulationConfig(
             electrolyte_type=electrolyte_type,
             stack_pressure_mpa=0.0,
