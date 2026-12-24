@@ -36,7 +36,7 @@ class StackPressureAnalyzer:
         initial_tip = sim_unconfined.get_tip_height_um(sim_unconfined.eta)
         traj_unconfined = sim_unconfined.run(steps=steps)
         final_tip_unconfined = traj_unconfined[-1].tip_height_um
-        growth_unconfined = max(final_tip_unconfined - initial_tip, 1e-6)
+        growth_unconfined = final_tip_unconfined - initial_tip
 
         config_tested = SimulationConfig(
             electrolyte_type=electrolyte_type,
@@ -52,9 +52,14 @@ class StackPressureAnalyzer:
         velocities = [s.growth_velocity_um_per_s for s in traj_tested[5:]]
         mean_vel = float(sum(velocities) / len(velocities)) if velocities else 0.0
 
-        suppression_eff = max(
-            0.0, min(100.0, (1.0 - net_growth_tested / growth_unconfined) * 100.0)
-        )
+        # Efficiency is the share of the unconfined growth that the pressure removed.
+        # If the baseline did not grow, there was nothing to suppress.
+        if growth_unconfined > 0.0:
+            suppression_eff = max(
+                0.0, min(100.0, (1.0 - net_growth_tested / growth_unconfined) * 100.0)
+            )
+        else:
+            suppression_eff = 0.0
         is_suppressed = (stack_pressure_mpa >= CRITICAL_STACK_PRESSURE_MPA) or (mean_vel <= 0.02)
         safety_margin = stack_pressure_mpa - CRITICAL_STACK_PRESSURE_MPA
 

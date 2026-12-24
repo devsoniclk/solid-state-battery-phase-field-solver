@@ -33,3 +33,27 @@ def test_suppression_sweep():
     assert len(reps) == 2
     assert reps[0].stack_pressure_mpa == 0.0
     assert reps[1].stack_pressure_mpa == 5.0
+
+
+def test_no_efficiency_is_claimed_when_the_baseline_does_not_grow():
+    # Three steps are too few for the unconfined tip to move one grid row, so
+    # there is no growth for the stack pressure to suppress.
+    for pressure in (0.0, 5.0):
+        rep = StackPressureAnalyzer.evaluate_suppression(
+            electrolyte_type=ElectrolyteType.GARNET_LLZO,
+            stack_pressure_mpa=pressure,
+            steps=3,
+        )
+        assert rep.net_growth_um == 0.0
+        assert rep.suppression_efficiency_pct == 0.0
+
+
+def test_zero_stack_pressure_has_zero_efficiency():
+    # At 0 MPa the tested run is the unconfined baseline itself.
+    rep = StackPressureAnalyzer.evaluate_suppression(
+        electrolyte_type=ElectrolyteType.SULFIDE_LPS,
+        stack_pressure_mpa=0.0,
+        steps=40,
+    )
+    assert rep.net_growth_um > 0.0
+    assert rep.suppression_efficiency_pct == 0.0
