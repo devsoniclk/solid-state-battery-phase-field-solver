@@ -124,3 +124,31 @@ def test_audit_reports_a_target_that_is_a_file(tmp_path):
     report = audit_repository(str(target))
     assert report.passed is False
     assert report.issues == [f"Audit target {str(target)!r} is not a directory"]
+
+
+def test_audit_accepts_files_python_itself_accepts(tmp_path):
+    # Windows editors often save UTF-8 with a byte order mark, and PEP 263 lets a
+    # file declare another encoding. Python runs both, so neither is a syntax error.
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    (repo / "bom.py").write_bytes(b"\xef\xbb\xbfx = 1\n")
+    (repo / "latin.py").write_bytes(b'# -*- coding: latin-1 -*-\nname = "caf\xe9"\n')
+
+    report = audit_repository(str(repo))
+    assert report.scanned_files == 2
+    assert report.syntax_errors == []
+    assert report.passed is True
+
+
+def test_audit_flags_bytes_that_do_not_decode_as_utf_8(tmp_path):
+    # Without a coding declaration the interpreter rejects this file, so the audit
+    # must not hide it by dropping the bad byte.
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    (repo / "bad.py").write_bytes(b'name = "caf\xe9"\n')
+
+    report = audit_repository(str(repo))
+    assert report.passed is False
+    assert report.syntax_errors and report.syntax_errors[0].startswith("bad.py:")

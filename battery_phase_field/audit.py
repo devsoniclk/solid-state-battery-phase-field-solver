@@ -99,16 +99,20 @@ def audit_repository(target_path: str = ".") -> AuditReport:
             scanned_count += 1
 
             try:
-                with open(fpath, encoding="utf-8", errors="ignore") as f:
-                    content = f.read()
+                with open(fpath, "rb") as f:
+                    source = f.read()
             except OSError as e:
                 issues.append(f"Cannot read file {rel_path}: {e}")
                 continue
 
+            # Parse the raw bytes, as the interpreter does, so a UTF-8 byte order
+            # mark or a coding declaration is honoured instead of flagged.
             try:
-                ast.parse(content, filename=rel_path)
+                ast.parse(source, filename=rel_path)
             except SyntaxError as e:
                 syntax_errors.append(f"{rel_path}:{e.lineno} - {e.msg}")
+
+            content = source.decode("utf-8", errors="ignore")
 
             for pattern, desc in SECRET_PATTERNS:
                 if pattern.search(content):
