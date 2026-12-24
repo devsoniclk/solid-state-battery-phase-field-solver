@@ -383,3 +383,24 @@ def test_cli_audit_names_a_missing_path(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "does not exist" in out
     assert "LICENSE" not in out
+
+
+def test_mcp_initialize_reports_the_package_version(monkeypatch):
+    # Reload the server with a different package version to show that the
+    # handshake follows __version__ instead of a copy of it.
+    import importlib
+
+    import battery_phase_field
+    import battery_phase_field.server as server_module
+
+    monkeypatch.setattr(battery_phase_field, "__version__", "9.8.7")
+    try:
+        reloaded = importlib.reload(server_module)
+        reply = reloaded.BatteryPhaseFieldMCPServer().handle_request(
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}
+        )
+        assert reply["result"]["serverInfo"]["version"] == "9.8.7"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(server_module)
+    assert server_module.SERVER_INFO["version"] == battery_phase_field.__version__
