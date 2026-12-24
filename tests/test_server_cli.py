@@ -283,3 +283,45 @@ def test_mcp_protocol_errors(monkeypatch):
     assert invalid["error"]["code"] == -32600
     assert missing["id"] == 9
     assert missing["error"]["code"] == -32601
+
+
+def _tool_call(srv, name, arguments):
+    resp = srv.handle_request(
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        }
+    )
+    return resp["result"]
+
+
+@pytest.mark.parametrize(
+    "name,arguments,field",
+    [
+        ("simulate_dendrite_growth", {"steps": True}, "steps"),
+        ("simulate_dendrite_growth", {"steps": 2.5}, "steps"),
+        ("simulate_dendrite_growth", {"steps": "3"}, "steps"),
+        ("simulate_dendrite_growth", {"stack_pressure_mpa": "5", "steps": 1}, "stack_pressure_mpa"),
+        (
+            "simulate_dendrite_growth",
+            {"applied_voltage_mv": True, "steps": 1},
+            "applied_voltage_mv",
+        ),
+        ("evaluate_stack_pressure_suppression", {"steps": False}, "steps"),
+        ("get_electrolyte_properties", {"electrolyte_type": 5}, "electrolyte_type"),
+        ("audit_solver_integrity", {"target_path": 5}, "target_path"),
+    ],
+)
+def test_mcp_tool_call_rejects_arguments_of_the_wrong_type(name, arguments, field):
+    result = _tool_call(BatteryPhaseFieldMCPServer(), name, arguments)
+    assert result["isError"] is True
+    assert f"Error: {field} must be" in result["content"][0]["text"]
+
+
+def test_mcp_tool_call_accepts_whole_number_floats_for_integers():
+    # JSON does not tell 2 from 2.0, and JSON Schema counts both as integers.
+    result = _tool_call(BatteryPhaseFieldMCPServer(), "simulate_dendrite_growth", {"steps": 2.0})
+    assert result["isError"] is False
+    assert result["structuredContent"]["steps_computed"] == 2
