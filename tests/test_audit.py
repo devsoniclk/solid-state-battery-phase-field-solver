@@ -108,3 +108,19 @@ def test_audit_ignores_ordinary_assignments(tmp_path, line):
     report = audit_repository(str(repo))
     assert report.secret_findings == []
     assert report.passed is True
+
+
+def test_audit_reports_a_missing_target(tmp_path):
+    missing = tmp_path / "no_such_repo"
+    report = audit_repository(str(missing))
+    assert report.passed is False
+    assert report.scanned_files == 0
+    assert report.issues == [f"Audit target {str(missing)!r} does not exist"]
+
+
+def test_audit_reports_a_target_that_is_a_file(tmp_path):
+    target = tmp_path / "module.py"
+    target.write_text("x = 1\n")
+    report = audit_repository(str(target))
+    assert report.passed is False
+    assert report.issues == [f"Audit target {str(target)!r} is not a directory"]
