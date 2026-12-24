@@ -217,7 +217,17 @@ class BatteryPhaseFieldMCPServer:
         if method not in TOOL_NAMES:
             raise ValueError(f"Unknown method: {method}")
         func = getattr(self, method)
-        return func(**_check_arguments(func, params))
+        result = func(**_check_arguments(func, params))
+        # NaN and Infinity are not JSON, and a client's parser would reject the
+        # whole reply, so a result holding one is reported as a tool error.
+        try:
+            json.dumps(result, allow_nan=False)
+        except ValueError:
+            raise ValueError(
+                f"{method} produced a non finite value (NaN or infinity); "
+                "the inputs are outside the range the solver can represent"
+            ) from None
+        return result
 
     def list_tools(self) -> list[dict[str, Any]]:
         """MCP tool descriptors, with an input schema built from each signature."""

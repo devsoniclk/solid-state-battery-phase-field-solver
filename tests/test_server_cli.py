@@ -351,3 +351,27 @@ def test_mcp_tool_call_rejects_more_steps_than_the_limit(monkeypatch, name):
     result = _tool_call(BatteryPhaseFieldMCPServer(), name, {"steps": 10**9})
     assert result["isError"] is True
     assert "steps must be at most 10000" in result["content"][0]["text"]
+
+
+@pytest.mark.filterwarnings("ignore:overflow:RuntimeWarning", "ignore:invalid:RuntimeWarning")
+def test_mcp_reply_stays_valid_json_when_the_solver_overflows(monkeypatch):
+    # A finite but absurd stack pressure overflows the elastic energy to NaN.
+    # The reply must still be strict JSON, with the failure reported as a tool error.
+    arguments = {"stack_pressure_mpa": 1e200, "steps": 1}
+    tools_call, direct = _run_lines(
+        monkeypatch,
+        [
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/call",
+                "params": {"name": "simulate_dendrite_growth", "arguments": arguments},
+            },
+            {"jsonrpc": "2.0", "id": 2, "method": "simulate_dendrite_growth", "params": arguments},
+        ],
+    )
+    for reply in (tools_call, direct):
+        json.dumps(reply, allow_nan=False)
+    assert tools_call["result"]["isError"] is True
+    assert "non finite value" in tools_call["result"]["content"][0]["text"]
+    assert "non finite value" in direct["error"]["message"]
