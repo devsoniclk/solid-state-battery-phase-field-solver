@@ -6,6 +6,7 @@ Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from enum import Enum
 
@@ -98,10 +99,20 @@ class SimulationConfig:
             raise ValueError(f"nx must be at least 3, got {self.nx}")
         if self.ny < 6:
             raise ValueError(f"ny must be at least 6, got {self.ny}")
+        for name in ("lx_um", "ly_um", "applied_voltage_v", "stack_pressure_mpa", "temperature_k"):
+            value = getattr(self, name)
+            if not math.isfinite(value):
+                raise ValueError(f"{name} must be a finite number, got {value}")
         if not self.lx_um > 0 or not self.ly_um > 0:
             raise ValueError("lx_um and ly_um must be greater than 0")
         if not self.temperature_k > 0:
             raise ValueError(f"temperature_k must be greater than 0, got {self.temperature_k}")
+        # Stack pressure is the compressive load on the cell; a negative value
+        # would pull the stack apart, which the model does not describe.
+        if self.stack_pressure_mpa < 0:
+            raise ValueError(
+                f"stack_pressure_mpa must not be negative, got {self.stack_pressure_mpa}"
+            )
         # The factor scales the explicit stability limit, so anything above 1
         # gives a time step the scheme cannot integrate.
         if not 0 < self.cfl_safety_factor <= 1:

@@ -138,6 +138,38 @@ def test_cli_rejects_bad_steps(monkeypatch, capsys, subcommand, steps):
     assert "--steps" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize(
+    "flag,value",
+    [
+        ("--stack-pressure", "-5"),
+        ("--stack-pressure", "nan"),
+        ("--voltage", "nan"),
+        ("--voltage", "inf"),
+    ],
+)
+def test_cli_simulate_rejects_nonphysical_inputs(monkeypatch, capsys, flag, value):
+    from battery_phase_field.cli import main
+
+    monkeypatch.setattr("sys.argv", ["battery-sim", "simulate", flag, value, "--steps", "1"])
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 2
+    assert flag in capsys.readouterr().err
+
+
+def test_mcp_tool_call_rejects_nan_stack_pressure():
+    # Python's json module reads NaN, so the server must refuse it rather than
+    # run the solver and answer with a NaN free energy.
+    srv = BatteryPhaseFieldMCPServer()
+    line = (
+        '{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": '
+        '"simulate_dendrite_growth", "arguments": {"stack_pressure_mpa": NaN, "steps": 1}}}'
+    )
+    resp = srv.handle_request(json.loads(line))
+    assert resp["result"]["isError"] is True
+    assert "stack_pressure_mpa" in resp["result"]["content"][0]["text"]
+
+
 def _run_lines(monkeypatch, messages):
     srv = BatteryPhaseFieldMCPServer()
     out = io.StringIO()
