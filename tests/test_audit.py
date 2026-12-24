@@ -12,3 +12,36 @@ def test_audit_self():
     assert len(report.syntax_errors) == 0
     assert len(report.secret_findings) == 0
     assert report.passed is True
+
+
+def _write_repo(path):
+    path.mkdir(parents=True)
+    (path / "LICENSE").write_text("MIT License\nCopyright (c) 2026 Lakshitha Dananjaya\n")
+    (path / "broken.py").write_text("x = (\n")
+
+
+def test_audit_scans_a_target_under_a_venv_like_path(tmp_path):
+    # The skip list must apply to directory names inside the target, not to any
+    # substring of its absolute path ("devenv" contains "venv").
+    repo = tmp_path / "devenv" / "repo"
+    _write_repo(repo)
+    report = audit_repository(str(repo))
+    assert report.scanned_files == 1
+    assert report.passed is False
+    assert any("broken.py" in issue for issue in report.syntax_errors)
+
+
+def test_audit_scans_subdirectories_whose_names_contain_a_skipped_name(tmp_path):
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    nested = repo / "devenv"
+    nested.mkdir()
+    (nested / "settings.py").write_text("x = (\n")
+    skipped = repo / ".venv"
+    skipped.mkdir()
+    (skipped / "vendored.py").write_text("x = (\n")
+
+    report = audit_repository(str(repo))
+    assert report.scanned_files == 1
+    assert report.syntax_errors and "settings.py" in report.syntax_errors[0]

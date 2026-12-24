@@ -42,6 +42,9 @@ SECRET_PATTERNS = [
 ]
 
 
+SKIPPED_DIRS = frozenset({".git", ".pytest_cache", ".ruff_cache", "__pycache__", ".venv", "venv"})
+
+
 def audit_repository(target_path: str = ".") -> AuditReport:
     """Performs static syntax verification, license inspection, and secret detection."""
     root_dir = os.path.abspath(target_path)
@@ -65,11 +68,9 @@ def audit_repository(target_path: str = ".") -> AuditReport:
         issues.append("LICENSE file not found in root")
 
     for root, dirs, files in os.walk(root_dir):
-        if any(
-            p in root
-            for p in [".git", ".pytest_cache", ".ruff_cache", "__pycache__", ".venv", "venv"]
-        ):
-            continue
+        # Prune by directory name below the target, so a target that itself sits
+        # under a path such as ~/devenv/ is still scanned.
+        dirs[:] = [d for d in dirs if d not in SKIPPED_DIRS]
 
         for fname in files:
             if not fname.endswith(".py"):
