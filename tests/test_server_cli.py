@@ -404,3 +404,31 @@ def test_mcp_initialize_reports_the_package_version(monkeypatch):
         monkeypatch.undo()
         importlib.reload(server_module)
     assert server_module.SERVER_INFO["version"] == battery_phase_field.__version__
+
+
+@pytest.mark.parametrize(
+    "bad_line",
+    [
+        b"\xff\xfe not utf-8",
+        b"[" * 100_000,
+        b'{"jsonrpc": "2.0", "method": "ping", "id": ' + b"1" * 5000 + b"}",
+    ],
+    ids=["invalid-utf-8", "deeply-nested", "huge-integer"],
+)
+def test_mcp_stdio_survives_a_line_it_cannot_parse(monkeypatch, bad_line):
+    # A strict UTF-8 text stdin, as under a typical UTF-8 locale, so an invalid
+    # byte would raise while reading the line rather than while parsing it.
+    stdin = io.TextIOWrapper(
+        io.BytesIO(bad_line + b'\n{"jsonrpc": "2.0", "method": "ping", "id": 2}\n'),
+        encoding="utf-8",
+        errors="strict",
+    )
+    out = io.StringIO()
+    monkeypatch.setattr("sys.stdin", stdin)
+    monkeypatch.setattr("sys.stdout", out)
+    BatteryPhaseFieldMCPServer().run_stdio()
+    responses = [json.loads(line) for line in out.getvalue().splitlines()]
+    assert responses == [
+        {"jsonrpc": "2.0", "error": {"code": -32700, "message": "Parse error"}, "id": None},
+        {"jsonrpc": "2.0", "result": {}, "id": 2},
+    ]
