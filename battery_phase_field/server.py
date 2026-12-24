@@ -290,7 +290,10 @@ class BatteryPhaseFieldMCPServer:
                 name = params.get("name")
                 if name not in TOOL_NAMES:
                     raise _RpcError(-32602, f"Unknown tool: {name}")
-                if not isinstance(params.get("arguments") or {}, dict):
+                # Only a missing or null value means "no arguments"; an empty list,
+                # 0, false or "" is a malformed request, not a call with defaults.
+                arguments = params.get("arguments")
+                if arguments is not None and not isinstance(arguments, dict):
                     raise _RpcError(-32602, "arguments must be an object")
                 result = self._call_tool(params)
             elif method in TOOL_NAMES:
