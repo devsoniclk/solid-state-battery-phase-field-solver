@@ -37,9 +37,14 @@ SECRET_PATTERNS = [
         re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"),
         "Private key block detected",
     ),
+    # A name ending in api_key, secret, secret_key or token, optionally quoted (a
+    # dict key) or annotated, assigned a long literal. The value class includes
+    # _ - . so prefixed tokens (ghp_, sk_live_, xoxb-) and JWTs are caught.
     (
         re.compile(
-            r"(?:api[_-]?key|secret|token)\s*=\s*['\"][A-Za-z0-9+/=]{20,}['\"]", re.IGNORECASE
+            r"(?:api[_-]?key|secret(?:[_-]?key)?|token)['\"]?\s*(?::\s*\w+\s*)?[=:]\s*"
+            r"['\"][A-Za-z0-9+/=_.\-]{20,}['\"]",
+            re.IGNORECASE,
         ),
         "Potential hardcoded token/secret",
     ),

@@ -61,3 +61,50 @@ def test_audit_flags_private_key_blocks(tmp_path, kind):
     report = audit_repository(str(repo))
     assert report.passed is False
     assert report.secret_findings == ["deploy.py: Private key block detected"]
+
+
+# Values are assembled at run time so this test file does not trip the self audit.
+_VALUE = "aB3dE5fG7hJ9kL1mN2pQ4rS6tU8vW0xY2zA4bC6"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "token = " + repr(_VALUE),
+        "token = " + repr("ghp" + "_" + _VALUE[:36]),
+        "api_key = " + repr("sk" + "_live_" + _VALUE[:24]),
+        "token = " + repr("xoxb" + "-1234567890-" + _VALUE[:24]),
+        "token = " + repr("eyJ" + _VALUE[:12] + "." + _VALUE[12:30] + "." + _VALUE[30:]),
+        "SECRET_KEY = " + repr(_VALUE),
+        "API_KEY: str = " + repr(_VALUE),
+        "settings = {" + repr("api_key") + ": " + repr(_VALUE) + "}",
+    ],
+)
+def test_audit_flags_hardcoded_tokens(tmp_path, line):
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    (repo / "settings.py").write_text(line + "\n")
+
+    report = audit_repository(str(repo))
+    assert report.passed is False
+    assert report.secret_findings == ["settings.py: Potential hardcoded token/secret"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "token = " + repr("short"),
+        "tokenizer = " + repr("bert_base_uncased_whole_word"),
+        "max_tokens: int = 4096",
+    ],
+)
+def test_audit_ignores_ordinary_assignments(tmp_path, line):
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    (repo / "settings.py").write_text(line + "\n")
+
+    report = audit_repository(str(repo))
+    assert report.secret_findings == []
+    assert report.passed is True
