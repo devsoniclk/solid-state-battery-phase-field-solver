@@ -7,6 +7,7 @@ Co-authored-by: OpenBot <335604065+openbotgit[bot]@users.noreply.github.com>
 from __future__ import annotations
 
 import argparse
+import math
 import sys
 
 from rich.console import Console
@@ -29,6 +30,25 @@ def _positive_int(value: str) -> int:
         raise argparse.ArgumentTypeError(f"expected a whole number, got {value!r}") from None
     if number < 1:
         raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
+
+
+def _finite_float(value: str) -> float:
+    """argparse type for a finite number (no nan or inf)."""
+    try:
+        number = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from None
+    if not math.isfinite(number):
+        raise argparse.ArgumentTypeError(f"must be a finite number, got {value!r}")
+    return number
+
+
+def _non_negative_float(value: str) -> float:
+    """argparse type for a finite number of at least 0."""
+    number = _finite_float(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError(f"must not be negative, got {number}")
     return number
 
 
@@ -132,8 +152,10 @@ def main() -> None:
         default="Garnet_LLZO",
         choices=["Garnet_LLZO", "Sulfide_LPS", "Polymer_PEO"],
     )
-    sim_p.add_argument("--stack-pressure", type=float, default=0.0, help="Stack pressure in MPa")
-    sim_p.add_argument("--voltage", type=float, default=50.0, help="Applied voltage in mV")
+    sim_p.add_argument(
+        "--stack-pressure", type=_non_negative_float, default=0.0, help="Stack pressure in MPa"
+    )
+    sim_p.add_argument("--voltage", type=_finite_float, default=50.0, help="Applied voltage in mV")
     sim_p.add_argument("--steps", type=_positive_int, default=60, help="Number of simulation steps")
 
     sup_p = sub.add_parser("suppress", help="Evaluate stack pressure suppression sweep")
