@@ -139,7 +139,7 @@ Launch the MCP stdio server:
 battery-sim serve
 ```
 
-It answers the MCP handshake (`initialize`, `ping`), `tools/list` (with an input schema per tool) and `tools/call`, one JSON-RPC 2.0 message per line. An MCP client config can start it with the command `battery-sim serve`. Calling a tool by its own name as the method still works.
+It answers the MCP handshake (`initialize`, `ping`), `tools/list` (with an input schema per tool) and `tools/call`, one JSON-RPC 2.0 message per line. An MCP client config can start it with the command `battery-sim serve`. Calling a tool by its own name as the method still works. The `steps` argument of the simulation tools must be between 1 and 10,000, so one request cannot keep the server busy indefinitely.
 
 ### Python API Usage
 

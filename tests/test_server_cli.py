@@ -210,7 +210,12 @@ def test_mcp_handshake_and_tools_list(monkeypatch):
     }
     schema = tools["simulate_dendrite_growth"]["inputSchema"]
     assert schema["type"] == "object"
-    assert schema["properties"]["steps"] == {"type": "integer", "default": 60}
+    assert schema["properties"]["steps"] == {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10_000,
+        "default": 60,
+    }
     assert schema["properties"]["applied_voltage_mv"]["type"] == "number"
 
 
@@ -325,3 +330,24 @@ def test_mcp_tool_call_accepts_whole_number_floats_for_integers():
     result = _tool_call(BatteryPhaseFieldMCPServer(), "simulate_dendrite_growth", {"steps": 2.0})
     assert result["isError"] is False
     assert result["structuredContent"]["steps_computed"] == 2
+
+
+@pytest.mark.parametrize(
+    "name", ["simulate_dendrite_growth", "evaluate_stack_pressure_suppression"]
+)
+def test_mcp_tool_call_rejects_more_steps_than_the_limit(monkeypatch, name):
+    # A huge count would keep the single threaded server busy for days, so the
+    # check has to come before any solver work starts.
+    def solver_must_not_run(*_args, **_kwargs):
+        raise AssertionError("solver started")
+
+    monkeypatch.setattr(
+        "battery_phase_field.server.DendritePhaseFieldSimulator", solver_must_not_run
+    )
+    monkeypatch.setattr(
+        "battery_phase_field.server.StackPressureAnalyzer.evaluate_suppression",
+        solver_must_not_run,
+    )
+    result = _tool_call(BatteryPhaseFieldMCPServer(), name, {"steps": 10**9})
+    assert result["isError"] is True
+    assert "steps must be at most 10000" in result["content"][0]["text"]
