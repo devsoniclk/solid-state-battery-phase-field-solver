@@ -68,6 +68,9 @@ def audit_repository(target_path: str = ".") -> AuditReport:
         )
     syntax_errors: list[str] = []
     secret_findings: list[str] = []
+    # Anything the audit could not open was not checked, so it fails the gate
+    # instead of being skipped silently.
+    read_errors: list[str] = []
     issues: list[str] = []
     scanned_count = 0
 
@@ -76,8 +79,12 @@ def audit_repository(target_path: str = ".") -> AuditReport:
     author_verified = False
 
     if license_found:
-        with open(license_path, "r", encoding="utf-8", errors="ignore") as f:
-            lic_text = f.read()
+        try:
+            with open(license_path, "r", encoding="utf-8", errors="ignore") as f:
+                lic_text = f.read()
+        except OSError as e:
+            read_errors.append(f"Cannot read file LICENSE: {e}")
+        else:
             if "Lakshitha Dananjaya" in lic_text:
                 author_verified = True
             else:
@@ -85,7 +92,12 @@ def audit_repository(target_path: str = ".") -> AuditReport:
     else:
         issues.append("LICENSE file not found in root")
 
-    for root, dirs, files in os.walk(root_dir):
+    def _walk_error(err: OSError) -> None:
+        # os.walk drops a directory it cannot list unless told otherwise.
+        rel_dir = os.path.relpath(err.filename, root_dir) if err.filename else root_dir
+        read_errors.append(f"Cannot read directory {rel_dir}: {err}")
+
+    for root, dirs, files in os.walk(root_dir, onerror=_walk_error):
         # Prune by directory name below the target, so a target that itself sits
         # under a path such as ~/devenv/ is still scanned.
         dirs[:] = [d for d in dirs if d not in SKIPPED_DIRS]
@@ -102,7 +114,7 @@ def audit_repository(target_path: str = ".") -> AuditReport:
                 with open(fpath, "rb") as f:
                     source = f.read()
             except OSError as e:
-                issues.append(f"Cannot read file {rel_path}: {e}")
+                read_errors.append(f"Cannot read file {rel_path}: {e}")
                 continue
 
             # Parse the raw bytes, as the interpreter does, so a UTF-8 byte order
@@ -118,11 +130,13 @@ def audit_repository(target_path: str = ".") -> AuditReport:
                 if pattern.search(content):
                     secret_findings.append(f"{rel_path}: {desc}")
 
+    issues.extend(read_errors)
     issues.extend(syntax_errors)
     issues.extend(secret_findings)
 
     passed = (
-        (len(syntax_errors) == 0)
+        (len(read_errors) == 0)
+        and (len(syntax_errors) == 0)
         and (len(secret_findings) == 0)
         and license_found
         and author_verified

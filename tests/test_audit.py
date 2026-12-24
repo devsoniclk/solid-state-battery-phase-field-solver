@@ -1,7 +1,9 @@
+import builtins
 import os
 
 import pytest
 
+from battery_phase_field import audit
 from battery_phase_field.audit import audit_repository
 
 
@@ -152,3 +154,52 @@ def test_audit_flags_bytes_that_do_not_decode_as_utf_8(tmp_path):
     report = audit_repository(str(repo))
     assert report.passed is False
     assert report.syntax_errors and report.syntax_errors[0].startswith("bad.py:")
+
+
+def _deny(path):
+    return PermissionError(13, "Permission denied", str(path))
+
+
+def test_audit_fails_when_a_directory_cannot_be_listed(tmp_path, monkeypatch):
+    # An unreadable directory was skipped without a word, so the files in it went
+    # unchecked while the audit still passed.
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    locked = repo / "locked"
+    locked.mkdir()
+    (locked / "deploy.py").write_text("x = (\n")
+
+    real_scandir = os.scandir
+
+    def scandir(path="."):
+        if os.fspath(path) == str(locked):
+            raise _deny(path)
+        return real_scandir(path)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    report = audit_repository(str(repo))
+    monkeypatch.undo()
+
+    assert report.passed is False
+    assert any(issue.startswith("Cannot read directory locked:") for issue in report.issues)
+
+
+@pytest.mark.parametrize("name", ["deploy.py", "LICENSE"])
+def test_audit_fails_when_a_file_cannot_be_read(tmp_path, monkeypatch, name):
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    (repo / "deploy.py").write_text("x = 1\n")
+    target = str(repo / name)
+
+    def fake_open(path, *args, **kwargs):
+        if os.fspath(path) == target:
+            raise _deny(path)
+        return builtins.open(path, *args, **kwargs)
+
+    monkeypatch.setattr(audit, "open", fake_open, raising=False)
+    report = audit_repository(str(repo))
+
+    assert report.passed is False
+    assert any(issue.startswith(f"Cannot read file {name}:") for issue in report.issues)
