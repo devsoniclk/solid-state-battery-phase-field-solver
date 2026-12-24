@@ -81,7 +81,7 @@ Under transformation eigenstrain $\epsilon^* = \beta_v \eta$ and uniaxial compre
 
 $$\Delta t = \min\left( \frac{c_{\text{CFL}}}{2 L_\eta \kappa_\eta \left(\Delta x^{-2} + \Delta y^{-2}\right)}, \; 5.0 \times 10^{-5}\text{ s} \right)$$
 
-On square cells ($\Delta x = \Delta y$) the first term is $c_{\text{CFL}} \Delta x^2 / (4 L_\eta \kappa_\eta)$.
+On square cells ($\Delta x = \Delta y$) the first term is $c_{\text{CFL}} \Delta x^2 / (4 L_\eta \kappa_\eta)$. The safety factor must satisfy $0 < c_{\text{CFL}} \le 1$; larger values are rejected because they step past the stability limit.
 
 See [docs/mathematical_formulation.md](docs/mathematical_formulation.md) and [docs/architecture.md](docs/architecture.md) for full details.
 

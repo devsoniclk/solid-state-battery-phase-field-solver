@@ -64,6 +64,8 @@ def test_simulation_config_defaults():
         {"lx_um": float("nan")},
         {"temperature_k": 0.0},
         {"cfl_safety_factor": 0.0},
+        {"cfl_safety_factor": 1.5},
+        {"cfl_safety_factor": float("nan")},
         {"total_steps": -1},
         {"save_interval": 0},
     ],
