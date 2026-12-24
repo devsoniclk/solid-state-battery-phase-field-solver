@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from battery_phase_field.audit import audit_repository
 
 
@@ -45,3 +47,17 @@ def test_audit_scans_subdirectories_whose_names_contain_a_skipped_name(tmp_path)
     report = audit_repository(str(repo))
     assert report.scanned_files == 1
     assert report.syntax_errors and "settings.py" in report.syntax_errors[0]
+
+
+@pytest.mark.parametrize("kind", ["", "RSA ", "EC ", "DSA ", "OPENSSH ", "ENCRYPTED "])
+def test_audit_flags_private_key_blocks(tmp_path, kind):
+    repo = tmp_path / "repo"
+    _write_repo(repo)
+    (repo / "broken.py").unlink()
+    # Built at run time so this test file does not trip the self audit.
+    header = "-----BEGIN " + kind + "PRIVATE KEY-----"
+    (repo / "deploy.py").write_text(f'KEY = """{header}\nabc\n"""\n')
+
+    report = audit_repository(str(repo))
+    assert report.passed is False
+    assert report.secret_findings == ["deploy.py: Private key block detected"]
