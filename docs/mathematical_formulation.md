@@ -41,4 +41,6 @@ Compressive hydrostatic stress ($\sigma_h < 0$) increases the chemical potential
 
 Explicit integration enforces the parabolic Courant-Friedrichs-Lewy bound:
 
-$$\Delta t = \min\left( c_{CFL} \frac{\Delta x^2}{4 L_\eta \kappa_\eta}, \; 5.0 \times 10^{-5}\text{ s} \right)$$
+$$\Delta t = \min\left( \frac{c_{CFL}}{2 L_\eta \kappa_\eta \left(\Delta x^{-2} + \Delta y^{-2}\right)}, \; 5.0 \times 10^{-5}\text{ s} \right)$$
+
+On square cells ($\Delta x = \Delta y$) the first term is $c_{CFL} \Delta x^2 / (4 L_\eta \kappa_\eta)$, the classic bound for the explicit 5-point scheme.
