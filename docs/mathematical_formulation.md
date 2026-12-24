@@ -43,4 +43,4 @@ Explicit integration enforces the parabolic Courant-Friedrichs-Lewy bound:
 
 $$\Delta t = \min\left( \frac{c_{CFL}}{2 L_\eta \kappa_\eta \left(\Delta x^{-2} + \Delta y^{-2}\right)}, \; 5.0 \times 10^{-5}\text{ s} \right)$$
 
-On square cells ($\Delta x = \Delta y$) the first term is $c_{CFL} \Delta x^2 / (4 L_\eta \kappa_\eta)$, the classic bound for the explicit 5-point scheme.
+On square cells ($\Delta x = \Delta y$) the first term is $c_{CFL} \Delta x^2 / (4 L_\eta \kappa_\eta)$, the classic bound for the explicit 5-point scheme. `SimulationConfig` requires $0 < c_{CFL} \le 1$, since a larger factor steps past that bound.

@@ -102,9 +102,12 @@ class SimulationConfig:
             raise ValueError("lx_um and ly_um must be greater than 0")
         if not self.temperature_k > 0:
             raise ValueError(f"temperature_k must be greater than 0, got {self.temperature_k}")
-        if not self.cfl_safety_factor > 0:
+        # The factor scales the explicit stability limit, so anything above 1
+        # gives a time step the scheme cannot integrate.
+        if not 0 < self.cfl_safety_factor <= 1:
             raise ValueError(
-                f"cfl_safety_factor must be greater than 0, got {self.cfl_safety_factor}"
+                f"cfl_safety_factor must be greater than 0 and at most 1, "
+                f"got {self.cfl_safety_factor}"
             )
         if self.total_steps < 0:
             raise ValueError(f"total_steps must not be negative, got {self.total_steps}")

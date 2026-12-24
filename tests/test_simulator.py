@@ -76,3 +76,17 @@ def test_unforced_run_on_a_stretched_grid_stays_smooth():
         sim.step()
     second_diff_y = sim.eta[2:] - 2.0 * sim.eta[1:-1] + sim.eta[:-2]
     assert np.max(np.abs(second_diff_y)) < 1.0
+
+
+def test_largest_allowed_safety_factor_stays_stable():
+    # A safety factor of 1 puts dt right at the explicit limit on this grid
+    # (below the 5e-5 s cap), and the unforced field must stay smooth.
+    cfg = SimulationConfig(
+        nx=128, ny=128, lx_um=1.0, ly_um=1.0, applied_voltage_v=0.0, cfl_safety_factor=1.0
+    )
+    sim = DendritePhaseFieldSimulator(cfg)
+    assert sim.dt < 5.0e-5
+    for _ in range(40):
+        sim.step()
+    second_diff_x = sim.eta[:, 2:] - 2.0 * sim.eta[:, 1:-1] + sim.eta[:, :-2]
+    assert np.max(np.abs(second_diff_x)) < 1.0
