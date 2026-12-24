@@ -17,6 +17,7 @@ import sys
 import typing
 from typing import Any
 
+from battery_phase_field import __version__
 from battery_phase_field.audit import audit_repository
 from battery_phase_field.constants import CRITICAL_STACK_PRESSURE_MPA
 from battery_phase_field.models import ElectrolyteProperties, ElectrolyteType, SimulationConfig
@@ -47,7 +48,7 @@ def _check_steps(steps: int) -> None:
 
 PROTOCOL_VERSION = "2025-06-18"
 SUPPORTED_PROTOCOL_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
-SERVER_INFO = {"name": "solid-state-battery-phase-field-solver", "version": "0.1.0"}
+SERVER_INFO = {"name": "solid-state-battery-phase-field-solver", "version": __version__}
 TOOL_NAMES = (
     "simulate_dendrite_growth",
     "evaluate_stack_pressure_suppression",
