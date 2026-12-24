@@ -79,7 +79,9 @@ $$R_{BV} = j_0 \, g(\eta) \left[ \exp\left(-\frac{\alpha F \eta_{\text{act}}^{\t
 
 Under transformation eigenstrain $\epsilon^* = \beta_v \eta$ and uniaxial compressive stack pressure $p_{\text{stack}}$ with lateral Poisson confinement ($\sigma_{xx}$ shifted by $-\nu(\eta) p_{\text{stack}}$, $\sigma_{yy}$ shifted by $-p_{\text{stack}}$), compressive hydrostatic stress $\sigma_h = \frac{1}{2}(\sigma_{xx} + \sigma_{yy}) < 0$ raises the plating overpotential barrier. Explicit integration enforces the parabolic CFL bound:
 
-$$\Delta t = \min\left( c_{\text{CFL}} \frac{\Delta x^2}{4 L_\eta \kappa_\eta}, \; 5.0 \times 10^{-5}\text{ s} \right)$$
+$$\Delta t = \min\left( \frac{c_{\text{CFL}}}{2 L_\eta \kappa_\eta \left(\Delta x^{-2} + \Delta y^{-2}\right)}, \; 5.0 \times 10^{-5}\text{ s} \right)$$
+
+On square cells ($\Delta x = \Delta y$) the first term is $c_{\text{CFL}} \Delta x^2 / (4 L_\eta \kappa_\eta)$.
 
 See [docs/mathematical_formulation.md](docs/mathematical_formulation.md) and [docs/architecture.md](docs/architecture.md) for full details.
 

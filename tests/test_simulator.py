@@ -53,3 +53,26 @@ def test_multiple_electrolytes():
         traj = sim.run()
         assert len(traj) == 3
         assert traj[-1].tip_height_um > 0.0
+
+
+def test_time_step_respects_the_finer_grid_spacing():
+    # dy is about eight times finer than dx here; the explicit diffusion limit is set by
+    # both spacings, not by dx alone.
+    from battery_phase_field.constants import GRADIENT_COEFF_KAPPA, MOBILITY_L_ETA
+
+    cfg = SimulationConfig(nx=64, ny=256, lx_um=2.0, ly_um=1.0, cfl_safety_factor=0.25)
+    sim = DendritePhaseFieldSimulator(cfg)
+    dx, dy = sim.mesh.dx, sim.mesh.dy
+    limit = 1.0 / (2.0 * MOBILITY_L_ETA * GRADIENT_COEFF_KAPPA * (1.0 / dx**2 + 1.0 / dy**2))
+    assert sim.dt <= 0.25 * limit * (1.0 + 1e-12)
+
+
+def test_unforced_run_on_a_stretched_grid_stays_smooth():
+    # Above the stability limit the explicit update grows a checkerboard; within it
+    # the field stays smooth.
+    cfg = SimulationConfig(nx=64, ny=256, lx_um=2.0, ly_um=1.0, applied_voltage_v=0.0)
+    sim = DendritePhaseFieldSimulator(cfg)
+    for _ in range(30):
+        sim.step()
+    second_diff_y = sim.eta[2:] - 2.0 * sim.eta[1:-1] + sim.eta[:-2]
+    assert np.max(np.abs(second_diff_y)) < 1.0

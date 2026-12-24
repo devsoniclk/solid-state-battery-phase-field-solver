@@ -49,7 +49,10 @@ class DendritePhaseFieldSimulator:
         )
         self.mech_core = MechanicsCore(self.mesh, self.electrolyte)
 
-        dt_cfl = (self.mesh.dx**2) / (4.0 * MOBILITY_L_ETA * GRADIENT_COEFF_KAPPA)
+        # Forward Euler on the 5-point Laplacian is stable for
+        # dt <= 1 / (2 L kappa (1/dx^2 + 1/dy^2)), which is dx^2 / (4 L kappa) on square cells.
+        inv_h2 = 1.0 / self.mesh.dx**2 + 1.0 / self.mesh.dy**2
+        dt_cfl = 1.0 / (2.0 * MOBILITY_L_ETA * GRADIENT_COEFF_KAPPA * inv_h2)
         self.dt = min(dt_cfl * config.cfl_safety_factor, 5.0e-5)
 
         self.time_s = 0.0
