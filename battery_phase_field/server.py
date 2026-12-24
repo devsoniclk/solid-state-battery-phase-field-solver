@@ -308,12 +308,19 @@ class BatteryPhaseFieldMCPServer:
 
     def run_stdio(self) -> None:
         """Run the MCP stdio server: one JSON-RPC message per line."""
-        for line in sys.stdin:
+        # MCP messages are UTF-8. Reading bytes and decoding each line here means
+        # an undecodable line is answered like any other bad line, instead of
+        # ending the loop from inside a text mode stdin under a strict locale.
+        stream = getattr(sys.stdin, "buffer", sys.stdin)
+        for line in stream:
             if not line.strip():
                 continue
             try:
-                req = json.loads(line)
-            except json.JSONDecodeError:
+                text = line.decode("utf-8") if isinstance(line, bytes) else line
+                req = json.loads(text)
+            except (ValueError, RecursionError):
+                # Covers invalid JSON or UTF-8, integers longer than Python will
+                # convert, and nesting too deep to parse. Only this line is lost.
                 resp: dict[str, Any] | None = _error(None, -32700, "Parse error")
             else:
                 resp = self.handle_request(req)
