@@ -51,6 +51,37 @@ TOOL_NAMES = (
 _JSON_TYPES = {int: "integer", float: "number", str: "string", bool: "boolean"}
 
 
+def _check_arguments(func: Any, params: dict[str, Any]) -> dict[str, Any]:
+    """Check each argument against the tool's annotated type, as its schema declares.
+
+    JSON has no separate integer type, so a whole float such as 2.0 counts as an
+    integer. ``True`` and ``False`` are not numbers here, even though Python treats
+    them as ints. Unknown names are left to the call itself to reject.
+    """
+    hints = typing.get_type_hints(func)
+    checked = dict(params)
+    for name, value in params.items():
+        expected = hints.get(name)
+        if expected not in _JSON_TYPES:
+            continue
+        if expected is int and isinstance(value, float) and value.is_integer():
+            checked[name] = int(value)
+            continue
+        if expected is bool:
+            ok = isinstance(value, bool)
+        elif expected is float:
+            ok = isinstance(value, (int, float)) and not isinstance(value, bool)
+        elif expected is int:
+            ok = isinstance(value, int) and not isinstance(value, bool)
+        else:
+            ok = isinstance(value, expected)
+        if not ok:
+            kind = _JSON_TYPES[expected]
+            article = "an" if kind[0] in "aeiou" else "a"
+            raise ValueError(f"{name} must be {article} {kind}, got {value!r}")
+    return checked
+
+
 def _input_schema(func: Any) -> dict[str, Any]:
     """JSON Schema for a tool's keyword arguments, built from its signature."""
     hints = typing.get_type_hints(func)
@@ -173,7 +204,8 @@ class BatteryPhaseFieldMCPServer:
         """Call the tool named ``method`` with ``params`` as keyword arguments."""
         if method not in TOOL_NAMES:
             raise ValueError(f"Unknown method: {method}")
-        return getattr(self, method)(**params)
+        func = getattr(self, method)
+        return func(**_check_arguments(func, params))
 
     def list_tools(self) -> list[dict[str, Any]]:
         """MCP tool descriptors, with an input schema built from each signature."""
