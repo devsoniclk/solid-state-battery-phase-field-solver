@@ -85,7 +85,11 @@ class MechanicsCore:
         )
 
     def compute_elastic_energy_density(self, stress: StressTensor, eta: np.ndarray) -> np.ndarray:
-        """Computes elastic strain energy density in J/m^3."""
+        """Computes elastic strain energy density in J/m^3.
+
+        Plane strain (sigma_zz = nu (sigma_xx + sigma_yy)) gives
+        w = (1 + nu) / (2 E) * (s_xx^2 + s_yy^2 + 2 s_xy^2 - nu (s_xx + s_yy)^2).
+        """
         e_gpa, nu = self.compute_elastic_properties(eta)
         e_pa = e_gpa * 1e9
 
@@ -93,7 +97,9 @@ class MechanicsCore:
         s_yy = stress.sigma_yy * 1e6
         s_xy = stress.sigma_xy * 1e6
 
-        energy_density = (1.0 + nu) / (2.0 * e_pa) * (s_xx**2 + s_yy**2 + 2.0 * (s_xy**2)) - (
-            nu / (2.0 * e_pa)
-        ) * ((s_xx + s_yy) ** 2)
+        energy_density = (
+            (1.0 + nu)
+            / (2.0 * e_pa)
+            * (s_xx**2 + s_yy**2 + 2.0 * (s_xy**2) - nu * (s_xx + s_yy) ** 2)
+        )
         return np.maximum(energy_density, 0.0)
