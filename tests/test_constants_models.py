@@ -86,3 +86,19 @@ def test_smallest_allowed_grid_runs():
 
     sim = DendritePhaseFieldSimulator(SimulationConfig(nx=3, ny=6, total_steps=2))
     assert len(sim.run()) >= 1
+
+
+@pytest.mark.parametrize("name", ["Sulfide_LPZ", "LLZO", ""])
+def test_unknown_electrolyte_names_are_rejected(name):
+    # A misspelt name used to fall through to the Polymer PEO preset, so the
+    # run silently simulated another material.
+    with pytest.raises(ValueError, match="ElectrolyteType"):
+        ElectrolyteProperties.from_type(name)
+    with pytest.raises(ValueError, match="ElectrolyteType"):
+        SimulationConfig(electrolyte_type=name)
+
+
+def test_simulation_config_accepts_an_electrolyte_name():
+    cfg = SimulationConfig(electrolyte_type="Sulfide_LPS")
+    assert cfg.electrolyte_type is ElectrolyteType.SULFIDE_LPS
+    assert ElectrolyteProperties.from_type("Sulfide_LPS").youngs_modulus_gpa == 25.0
