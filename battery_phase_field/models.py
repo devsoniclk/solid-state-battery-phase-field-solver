@@ -37,6 +37,9 @@ class ElectrolyteProperties:
 
     @classmethod
     def from_type(cls, el_type: ElectrolyteType) -> ElectrolyteProperties:
+        # Look the name up first, so a value that is no electrolyte raises here
+        # instead of falling through to the PEO preset below.
+        el_type = ElectrolyteType(el_type)
         if el_type == ElectrolyteType.GARNET_LLZO:
             return cls(
                 name="Garnet LLZO",
@@ -93,6 +96,8 @@ class SimulationConfig:
     save_interval: int = 15
 
     def __post_init__(self) -> None:
+        # Accept the plain name too, but reject a misspelt one up front.
+        self.electrolyte_type = ElectrolyteType(self.electrolyte_type)
         # The seed needs at least 2 base rows plus a 4-row protrusion, and the
         # grid spacing divides by (n - 1).
         if self.nx < 3:
