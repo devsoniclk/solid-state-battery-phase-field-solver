@@ -33,9 +33,16 @@ def _electrolyte(name: str) -> ElectrolyteType:
         raise ValueError(f"Unknown electrolyte_type {name!r}; use one of: {valid}") from None
 
 
+# One step takes about a millisecond on the default grid and the server answers
+# one request at a time, so an unbounded count would stall it for hours or days.
+MAX_TOOL_STEPS = 10_000
+
+
 def _check_steps(steps: int) -> None:
     if steps < 1:
         raise ValueError(f"steps must be at least 1, got {steps}")
+    if steps > MAX_TOOL_STEPS:
+        raise ValueError(f"steps must be at most {MAX_TOOL_STEPS}, got {steps}")
 
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -49,6 +56,10 @@ TOOL_NAMES = (
 )
 
 _JSON_TYPES = {int: "integer", float: "number", str: "string", bool: "boolean"}
+# Extra JSON Schema keywords for arguments that every tool checks the same way.
+_ARGUMENT_LIMITS: dict[str, dict[str, Any]] = {
+    "steps": {"minimum": 1, "maximum": MAX_TOOL_STEPS},
+}
 
 
 def _check_arguments(func: Any, params: dict[str, Any]) -> dict[str, Any]:
@@ -91,6 +102,7 @@ def _input_schema(func: Any) -> dict[str, Any]:
         prop: dict[str, Any] = {}
         if hints.get(name) in _JSON_TYPES:
             prop["type"] = _JSON_TYPES[hints[name]]
+        prop.update(_ARGUMENT_LIMITS.get(name, {}))
         if param.default is inspect.Parameter.empty:
             required.append(name)
         else:
