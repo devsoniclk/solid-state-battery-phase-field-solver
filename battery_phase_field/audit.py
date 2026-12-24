@@ -32,7 +32,11 @@ class AuditReport:
 
 
 SECRET_PATTERNS = [
-    (re.compile(r"-----BEGIN (?:RSA |EC )?PRIVATE KEY-----"), "Private key block detected"),
+    # Covers PKCS#8, RSA, EC, DSA, OpenSSH and encrypted key headers.
+    (
+        re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----"),
+        "Private key block detected",
+    ),
     (
         re.compile(
             r"(?:api[_-]?key|secret|token)\s*=\s*['\"][A-Za-z0-9+/=]{20,}['\"]", re.IGNORECASE
