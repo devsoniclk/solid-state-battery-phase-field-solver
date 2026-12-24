@@ -57,6 +57,15 @@ SKIPPED_DIRS = frozenset({".git", ".pytest_cache", ".ruff_cache", "__pycache__",
 def audit_repository(target_path: str = ".") -> AuditReport:
     """Performs static syntax verification, license inspection, and secret detection."""
     root_dir = os.path.abspath(target_path)
+    # Without this, a mistyped path reports a missing LICENSE, which sends the
+    # user looking for the wrong problem.
+    if not os.path.isdir(root_dir):
+        reason = "does not exist" if not os.path.exists(root_dir) else "is not a directory"
+        return AuditReport(
+            passed=False,
+            scanned_files=0,
+            issues=[f"Audit target {target_path!r} {reason}"],
+        )
     syntax_errors: list[str] = []
     secret_findings: list[str] = []
     issues: list[str] = []

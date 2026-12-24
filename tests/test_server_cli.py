@@ -375,3 +375,11 @@ def test_mcp_reply_stays_valid_json_when_the_solver_overflows(monkeypatch):
     assert tools_call["result"]["isError"] is True
     assert "non finite value" in tools_call["result"]["content"][0]["text"]
     assert "non finite value" in direct["error"]["message"]
+
+
+def test_cli_audit_names_a_missing_path(tmp_path, capsys):
+    missing = tmp_path / "no_such_repo"
+    assert cmd_audit(argparse.Namespace(path=str(missing))) == 1
+    out = capsys.readouterr().out
+    assert "does not exist" in out
+    assert "LICENSE" not in out
